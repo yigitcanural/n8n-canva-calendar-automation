@@ -1,0 +1,1012 @@
+{
+  "name": "Müsaitlik Kontrolü - Güzellik Salonu",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "bosluk-sorgula",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "cef61a28-713e-49a9-bcaa-3ebe8112ffe9",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "bosluk-sorgula"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "YOUR_EMAIL@gmail.com",
+          "mode": "list",
+          "cachedResultName": "YOUR_EMAIL@gmail.com"
+        },
+        "returnAll": true,
+        "options": {
+          "timeMin": "={{ $now.toISO() }}",
+          "timeMax": "={{ $now.plus(1, 'days').toISO() }}",
+          "singleEvents": true
+        }
+      },
+      "id": "9c573a92-9746-4566-9906-b0a7efd95133",
+      "name": "Google Calendar",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "YOUR_GOOGLE_CALENDAR_CREDENTIAL_ID",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "redirect",
+        "redirectURL": "={{ $json.job.urls[0] }}",
+        "options": {}
+      },
+      "id": "f9c2190f-39f4-4350-9eb1-0be120e7bb0e",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1968,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const events = $input.all().map(item => item.json);\nconst WORK_START = 11 * 60;\nconst WORK_END = 22 * 60;\nconst SLOT_DURATION = 120;\n\nconst now = new Date();\nconst turkeyTime = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Istanbul' }));\nconst currentMinutes = turkeyTime.getHours() * 60 + turkeyTime.getMinutes();\nconst todayStr = turkeyTime.toISOString().split('T')[0];\n\nconst toTime = (mins) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;\n\n// Bugünkü randevuları al\nconst appointments = events\n  .filter(e => e.start?.dateTime?.includes(todayStr))\n  .map(e => {\n    const [sh, sm] = e.start.dateTime.split('T')[1].substring(0, 5).split(':').map(Number);\n    const [eh, em] = e.end.dateTime.split('T')[1].substring(0, 5).split(':').map(Number);\n    return { start: sh * 60 + sm, end: eh * 60 + em };\n  })\n  .sort((a, b) => a.start - b.start);\n\n// Normal slotlar\nconst normalSlots = [\n  { start: 11 * 60, end: 13 * 60 },\n  { start: 13 * 60, end: 15 * 60 },\n  { start: 15 * 60, end: 17 * 60 },\n  { start: 18 * 60, end: 20 * 60 },\n  { start: 20 * 60, end: 22 * 60 }\n];\n\n// Normal düzen mi kontrol et\nconst isNormalSchedule = appointments.length === 0 || appointments.every(apt => \n  normalSlots.some(slot => slot.start === apt.start && slot.end === apt.end)\n);\n\nlet slots = [];\n\nif (isNormalSchedule) {\n  slots = [...normalSlots];\n} else {\n  // Kaymış düzen - tüm olası slotları bul\n  const allPossibleSlots = [];\n  \n  for (let start = WORK_START; start + SLOT_DURATION <= WORK_END; start += 60) {\n    const end = start + SLOT_DURATION;\n    const conflicts = appointments.some(apt => start < apt.end && end > apt.start);\n    if (!conflicts) {\n      allPossibleSlots.push({ start, end });\n    }\n  }\n  \n  // En iyi kombinasyonu seç\n  let cursor = WORK_START;\n  let slotCount = 0;\n  \n  while (cursor < WORK_END) {\n    const slot = allPossibleSlots.find(s => s.start >= cursor && s.start < cursor + 60);\n    \n    if (slot) {\n      slots.push(slot);\n      cursor = slot.end;\n      slotCount++;\n      \n      if (slotCount >= 3) {\n        cursor += 60;\n        slotCount = 0;\n      }\n    } else {\n      cursor += 60;\n    }\n  }\n}\n\n// Dolu ve geçmiş slotları filtrele\nconst availableSlots = slots.filter(slot => {\n  if (slot.end <= currentMinutes) return false;\n  const isBusy = appointments.some(apt => slot.start === apt.start && slot.end === apt.end);\n  return !isBusy;\n});\n\nif (availableSlots.length === 0) {\n  return [{ json: { text: '📅 Bugün için müsait saat kalmadı.\\n\\n📞 Yarın için WhatsApp\\'tan ulaşabilirsiniz!' } }];\n}\n\nlet msg = '📅 Bugünkü Müsait Saatler:\\n\\n';\nfor (const slot of availableSlots) {\n  msg += `⏰ ${toTime(slot.start)} - ${toTime(slot.end)}\\n`;\n}\nmsg += '\\n💅 Randevu için DM atın veya WhatsApp\\'tan yazın!';\n\nreturn [{ json: { text: msg } }];"
+      },
+      "id": "e45d9e59-19c1-4d22-b3ab-ead4f8c01b42",
+      "name": "Günlük Müsaitlik",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.canva.com/rest/v1/autofills",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        864,
+        0
+      ],
+      "id": "d166d066-65bc-4b71-934d-76acdc16d610",
+      "name": "HTTP Request",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "YOUR_CANVA_OAUTH2_CREDENTIAL_ID",
+          "name": "Canva OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 3
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1056,
+        0
+      ],
+      "id": "ea4e1fdc-e1dd-4964-a40e-980b54c50546",
+      "name": "Wait",
+      "webhookId": "c10e9432-a16f-44cf-96a9-131479ddeefd"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.canva.com/rest/v1/autofills/{{ $('HTTP Request').item.json.job.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1248,
+        0
+      ],
+      "id": "8d875ab2-d78c-4c2a-a876-389315afbffa",
+      "name": "HTTP Request1",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "YOUR_CANVA_OAUTH2_CREDENTIAL_ID",
+          "name": "Canva OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $('Günlük Müsaitlik').item.json.text;\n// Saat aralıklarını çek\nconst timePattern = /\\d{1,2}:\\d{2}\\s*-\\s*\\d{1,2}:\\d{2}/g;\nconst matches = text.match(timePattern);\nlet cleanText = \"yok\";\nif (matches && matches.length > 0) {\n  // Sadece başlangıç saatlerini al\n  const startTimes = matches.map(slot => slot.split('-')[0].trim());\n  cleanText = startTimes.join('\\n');\n}\nreturn [{\n  json: {\n    body: {\n      brand_template_id: \"YOUR_CANVA_TEMPLATE_ID_DAILY\",\n      data: {\n        musaitlik: {\n          type: \"text\",\n          text: cleanText\n        }\n      }\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "5d64c5ac-a074-4652-8325-7990c2485d85",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.canva.com/rest/v1/exports\n",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"design_id\": \"{{ $('HTTP Request1').item.json.job.result.design.id }}\",\n  \"format\": {\n    \"type\": \"png\"\n  }\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1440,
+        0
+      ],
+      "id": "ccc78114-d8b0-4c9b-ba67-202c3dc173c5",
+      "name": "HTTP Request2",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "YOUR_CANVA_OAUTH2_CREDENTIAL_ID",
+          "name": "Canva OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 3
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1616,
+        0
+      ],
+      "id": "7527f2cf-b994-4192-b6ca-5d9f57c6df12",
+      "name": "Wait1",
+      "webhookId": "1dca37ac-7e8c-4ea6-80b5-eb0fa6f7e0df"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.canva.com/rest/v1/exports/{{ $('HTTP Request2').item.json.job.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1808,
+        0
+      ],
+      "id": "a4b7aafd-c12d-4c3f-bebb-62be5ec50d27",
+      "name": "HTTP Request3",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "YOUR_CANVA_OAUTH2_CREDENTIAL_ID",
+          "name": "Canva OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "path": "yarin-sorgula",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "6b1d7b80-6ac2-4e60-93a8-9de940e81690",
+      "name": "Webhook2",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -16,
+        -288
+      ],
+      "webhookId": "bosluk-sorgula"
+    },
+    {
+      "parameters": {
+        "respondWith": "redirect",
+        "redirectURL": "={{ $json.job.urls[0] }}",
+        "options": {}
+      },
+      "id": "4a278fb6-03f8-4e30-8a10-5da25a2ad113",
+      "name": "Respond to Webhook2",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1952,
+        -288
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.canva.com/rest/v1/autofills",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        848,
+        -288
+      ],
+      "id": "f7513e1f-6a59-4ede-8832-487956d6e35d",
+      "name": "HTTP Request4",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "YOUR_CANVA_OAUTH2_CREDENTIAL_ID",
+          "name": "Canva OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 3
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        -288
+      ],
+      "id": "551c2fe4-947b-4943-bc06-8ec2e7d6e610",
+      "name": "Wait2",
+      "webhookId": "c10e9432-a16f-44cf-96a9-131479ddeefd"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.canva.com/rest/v1/autofills/{{ $('HTTP Request4').item.json.job.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1232,
+        -288
+      ],
+      "id": "8eff9798-ff68-4710-99bd-5b349c42c1b9",
+      "name": "HTTP Request5",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "YOUR_CANVA_OAUTH2_CREDENTIAL_ID",
+          "name": "Canva OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Yarın müsaitlik node'undan text al\nconst text = $('Yarın Müsaitlik').item.json.text;\n// Yarının gün ismini hesapla\nconst days = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];\nconst tomorrow = new Date();\ntomorrow.setDate(tomorrow.getDate() + 1);\nconst gunIsmi = `Yarın (${days[tomorrow.getDay()]}) Uygun Saatler`;\n// Saat aralıklarını çek\nconst timePattern = /\\d{1,2}:\\d{2}\\s*-\\s*\\d{1,2}:\\d{2}/g;\nconst matches = text.match(timePattern);\nlet cleanText = \"YOK\";\nif (matches && matches.length > 0) {\n  const startTimes = matches.map(slot => slot.split('-')[0].trim());\n  cleanText = startTimes.join('\\n');\n}\nreturn [{\n  json: {\n    body: {\n      brand_template_id: \"YOUR_CANVA_TEMPLATE_ID_TOMORROW\",\n      data: {\n        gun: {\n          type: \"text\",\n          text: gunIsmi\n        },\n        musaitlik: {\n          type: \"text\",\n          text: cleanText\n        }\n      }\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        -288
+      ],
+      "id": "690c6ec9-c215-4ed3-a37d-413ab577c670",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.canva.com/rest/v1/exports\n",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"design_id\": \"{{ $('HTTP Request5').item.json.job.result.design.id }}\",\n  \"format\": {\n    \"type\": \"png\"\n  }\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1424,
+        -288
+      ],
+      "id": "3d3089ff-e517-4683-9306-ffd260e93f20",
+      "name": "HTTP Request6",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "YOUR_CANVA_OAUTH2_CREDENTIAL_ID",
+          "name": "Canva OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 3
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1600,
+        -288
+      ],
+      "id": "f74f4154-c330-41c9-9a66-704b29261408",
+      "name": "Wait3",
+      "webhookId": "1dca37ac-7e8c-4ea6-80b5-eb0fa6f7e0df"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.canva.com/rest/v1/exports/{{ $('HTTP Request6').item.json.job.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1792,
+        -288
+      ],
+      "id": "3da02d3d-f1c2-444c-b431-16038d985062",
+      "name": "HTTP Request7",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "YOUR_CANVA_OAUTH2_CREDENTIAL_ID",
+          "name": "Canva OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const events = $input.all().map(item => item.json);\nconst WORK_START = 11 * 60;\nconst WORK_END = 22 * 60;\nconst SLOT_DURATION = 120;\nconst now = new Date();\nconst turkeyTime = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Istanbul' }));\n// YARIN için tarih hesapla\nconst tomorrow = new Date(turkeyTime);\ntomorrow.setDate(tomorrow.getDate() + 1);\nconst tomorrowStr = tomorrow.toISOString().split('T')[0];\nconst toTime = (mins) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;\n// YARINki randevuları al\nconst appointments = events\n  .filter(e => e.start?.dateTime?.includes(tomorrowStr))\n  .map(e => {\n    const [sh, sm] = e.start.dateTime.split('T')[1].substring(0, 5).split(':').map(Number);\n    const [eh, em] = e.end.dateTime.split('T')[1].substring(0, 5).split(':').map(Number);\n    return { start: sh * 60 + sm, end: eh * 60 + em };\n  })\n  .sort((a, b) => a.start - b.start);\n// Normal slotlar\nconst normalSlots = [\n  { start: 11 * 60, end: 13 * 60 },\n  { start: 13 * 60, end: 15 * 60 },\n  { start: 15 * 60, end: 17 * 60 },\n  { start: 18 * 60, end: 20 * 60 },\n  { start: 20 * 60, end: 22 * 60 }\n];\n// Normal düzen mi kontrol et\nconst isNormalSchedule = appointments.length === 0 || appointments.every(apt => \n  normalSlots.some(slot => slot.start === apt.start && slot.end === apt.end)\n);\nlet slots = [];\nif (isNormalSchedule) {\n  slots = [...normalSlots];\n} else {\n  const allPossibleSlots = [];\n  \n  for (let start = WORK_START; start + SLOT_DURATION <= WORK_END; start += 60) {\n    const end = start + SLOT_DURATION;\n    const conflicts = appointments.some(apt => start < apt.end && end > apt.start);\n    if (!conflicts) {\n      allPossibleSlots.push({ start, end });\n    }\n  }\n  \n  let cursor = WORK_START;\n  let slotCount = 0;\n  \n  while (cursor < WORK_END) {\n    const slot = allPossibleSlots.find(s => s.start >= cursor && s.start < cursor + 60);\n    \n    if (slot) {\n      slots.push(slot);\n      cursor = slot.end;\n      slotCount++;\n      \n      if (slotCount >= 3) {\n        cursor += 60;\n        slotCount = 0;\n      }\n    } else {\n      cursor += 60;\n    }\n  }\n}\n// Dolu slotları filtrele (yarın için geçmiş slot yok)\nconst availableSlots = slots.filter(slot => {\n  const isBusy = appointments.some(apt => slot.start === apt.start && slot.end === apt.end);\n  return !isBusy;\n});\nif (availableSlots.length === 0) {\n  return [{ json: { text: '📅 Yarın için müsait saat kalmadı.\\n\\n📞 WhatsApp\\'tan ulaşabilirsiniz!' } }];\n}\nlet msg = '📅 Yarınki Müsait Saatler:\\n\\n';\nfor (const slot of availableSlots) {\n  msg += `⏰ ${toTime(slot.start)} - ${toTime(slot.end)}\\n`;\n}\nmsg += '\\n💅 Randevu için DM atın veya WhatsApp\\'tan yazın!';\nreturn [{ json: { text: msg } }];"
+      },
+      "id": "04bc7942-07ab-4693-81e5-b69adc39e689",
+      "name": "Yarın Müsaitlik",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        -288
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "YOUR_EMAIL@gmail.com",
+          "mode": "list",
+          "cachedResultName": "YOUR_EMAIL@gmail.com"
+        },
+        "returnAll": true,
+        "options": {
+          "timeMin": "={{ $now.toISO() }}",
+          "timeMax": "={{ $now.plus(7, 'days').toISO() }}",
+          "singleEvents": true
+        }
+      },
+      "id": "17c0c15a-95e0-4ca0-b278-b4f741936436",
+      "name": "Google Calendar3",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        -288
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "YOUR_GOOGLE_CALENDAR_CREDENTIAL_ID",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "path": "haftalik-sorgula",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a7f134a4-4546-4cea-860a-f8a7b92b7c44",
+      "name": "Webhook3",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -16,
+        240
+      ],
+      "webhookId": "bosluk-sorgula"
+    },
+    {
+      "parameters": {
+        "respondWith": "redirect",
+        "redirectURL": "={{ $json.job.urls[0] }}",
+        "options": {}
+      },
+      "id": "f92644a8-5498-4471-adfc-05cf649e1ea2",
+      "name": "Respond to Webhook3",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1952,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.canva.com/rest/v1/autofills",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        848,
+        240
+      ],
+      "id": "7a8d26eb-a9df-4387-9efd-2bd3eb5cf71c",
+      "name": "HTTP Request8",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "YOUR_CANVA_OAUTH2_CREDENTIAL_ID",
+          "name": "Canva OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 3
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        240
+      ],
+      "id": "a94f228b-ade7-4ae0-9787-388cc62ab5b0",
+      "name": "Wait4",
+      "webhookId": "c10e9432-a16f-44cf-96a9-131479ddeefd"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.canva.com/rest/v1/autofills/{{ $('HTTP Request8').item.json.job.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1232,
+        240
+      ],
+      "id": "c4e8239d-6335-4bd4-886b-aec60e6737dc",
+      "name": "HTTP Request9",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "YOUR_CANVA_OAUTH2_CREDENTIAL_ID",
+          "name": "Canva OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $('Haftalık Müsaitlik').item.json;\nreturn [{\n  json: {\n    body: {\n      brand_template_id: \"YOUR_CANVA_TEMPLATE_ID_WEEKLY\",\n      data: {\n        pazartesi: {\n          type: \"text\",\n          text: data.pazartesi\n        },\n        sali: {\n          type: \"text\",\n          text: data.sali\n        },\n        carsamba: {\n          type: \"text\",\n          text: data.carsamba\n        },\n        persembe: {\n          type: \"text\",\n          text: data.persembe\n        },\n        cuma: {\n          type: \"text\",\n          text: data.cuma\n        },\n        cumartesi: {\n          type: \"text\",\n          text: data.cumartesi\n        }\n      }\n    }\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        240
+      ],
+      "id": "29b66026-1da3-4116-b97a-5c7a4b148147",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.canva.com/rest/v1/exports\n",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"design_id\": \"{{ $('HTTP Request9').item.json.job.result.design.id }}\",\n  \"format\": {\n    \"type\": \"png\"\n  }\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1424,
+        240
+      ],
+      "id": "1413e362-d9fa-4e08-87a6-0cc628b7a99c",
+      "name": "HTTP Request10",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "YOUR_CANVA_OAUTH2_CREDENTIAL_ID",
+          "name": "Canva OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 3
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1600,
+        240
+      ],
+      "id": "a8d39866-8d01-4275-8621-c9f1e765b18f",
+      "name": "Wait5",
+      "webhookId": "1dca37ac-7e8c-4ea6-80b5-eb0fa6f7e0df"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.canva.com/rest/v1/exports/{{ $('HTTP Request10').item.json.job.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1792,
+        240
+      ],
+      "id": "5a896219-5989-477e-8bb1-1a9501252640",
+      "name": "HTTP Request11",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "YOUR_CANVA_OAUTH2_CREDENTIAL_ID",
+          "name": "Canva OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "YOUR_EMAIL@gmail.com",
+          "mode": "list",
+          "cachedResultName": "YOUR_EMAIL@gmail.com"
+        },
+        "returnAll": true,
+        "options": {
+          "timeMin": "={{ $now.toISO() }}",
+          "timeMax": "={{ $now.plus(7, 'days').toISO() }}",
+          "singleEvents": true
+        }
+      },
+      "id": "fd84fb83-5d8f-4668-bcbb-4b951b8c191a",
+      "name": "Google Calendar4",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        240
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "YOUR_GOOGLE_CALENDAR_CREDENTIAL_ID",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const events = $input.all().map(item => item.json);\nconst WORK_START = 11 * 60;\nconst WORK_END = 22 * 60;\nconst SLOT_DURATION = 120;\nconst now = new Date();\nconst turkeyTime = new Date(now.toLocaleString('en-US', { timeZone: 'Europe/Istanbul' }));\nconst todayIndex = turkeyTime.getDay();\nconst currentMinutes = turkeyTime.getHours() * 60 + turkeyTime.getMinutes();\nconst toTime = (mins) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:00`;\nconst normalSlots = [\n  { start: 11 * 60, end: 13 * 60 },\n  { start: 13 * 60, end: 15 * 60 },\n  { start: 15 * 60, end: 17 * 60 },\n  { start: 18 * 60, end: 20 * 60 },\n  { start: 20 * 60, end: 22 * 60 }\n];\nconst dayMap = {\n  1: 'pazartesi',\n  2: 'sali', \n  3: 'carsamba',\n  4: 'persembe',\n  5: 'cuma',\n  6: 'cumartesi'\n};\nconst results = {};\nfor (let dayIndex = 1; dayIndex <= 6; dayIndex++) {\n  const dayName = dayMap[dayIndex];\n  \n  // Geçmiş gün mü?\n  if (dayIndex < todayIndex) {\n    results[dayName] = \"-\";\n    continue;\n  }\n  \n  // Bugün mü ve mesai bitti mi?\n  if (dayIndex === todayIndex && currentMinutes >= WORK_END) {\n    results[dayName] = \"-\";\n    continue;\n  }\n  \n  const targetDate = new Date(turkeyTime);\n  const daysToAdd = dayIndex - todayIndex;\n  targetDate.setDate(targetDate.getDate() + daysToAdd);\n  const dateStr = targetDate.toISOString().split('T')[0];\n  \n  const appointments = events\n    .filter(e => e.start?.dateTime?.includes(dateStr))\n    .map(e => {\n      const [sh, sm] = e.start.dateTime.split('T')[1].substring(0, 5).split(':').map(Number);\n      const [eh, em] = e.end.dateTime.split('T')[1].substring(0, 5).split(':').map(Number);\n      return { start: sh * 60 + sm, end: eh * 60 + em };\n    });\n  \n  let availableSlots = normalSlots.filter(slot => {\n    const isBusy = appointments.some(apt => slot.start < apt.end && slot.end > apt.start);\n    return !isBusy;\n  });\n  \n  // Bugünse geçmiş slotları da filtrele\n  if (dayIndex === todayIndex) {\n    availableSlots = availableSlots.filter(slot => slot.end > currentMinutes);\n  }\n  \n  if (availableSlots.length === 0) {\n    results[dayName] = \"YOK\";\n  } else {\n    results[dayName] = availableSlots.map(s => toTime(s.start)).join('\\n');\n  }\n}\nreturn [{ json: { \n  pazartesi: results.pazartesi,\n  sali: results.sali,\n  carsamba: results.carsamba,\n  persembe: results.persembe,\n  cuma: results.cuma,\n  cumartesi: results.cumartesi\n}}];"
+      },
+      "id": "282366e9-f6c2-454e-a10f-5cd888112029",
+      "name": "Haftalık Müsaitlik",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        240
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Google Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Calendar": {
+      "main": [
+        [
+          {
+            "node": "Günlük Müsaitlik",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Günlük Müsaitlik": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request2": {
+      "main": [
+        [
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request3": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook2": {
+      "main": [
+        [
+          {
+            "node": "Google Calendar3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request4": {
+      "main": [
+        [
+          {
+            "node": "Wait2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait2": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request5": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request6": {
+      "main": [
+        [
+          {
+            "node": "Wait3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait3": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request7": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Yarın Müsaitlik": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Calendar3": {
+      "main": [
+        [
+          {
+            "node": "Yarın Müsaitlik",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook3": {
+      "main": [
+        [
+          {
+            "node": "Google Calendar4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request8": {
+      "main": [
+        [
+          {
+            "node": "Wait4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait4": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request9",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request9": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request10",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request8",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request10": {
+      "main": [
+        [
+          {
+            "node": "Wait5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait5": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request11",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request11": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Calendar4": {
+      "main": [
+        [
+          {
+            "node": "Haftalık Müsaitlik",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Haftalık Müsaitlik": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "6a547fbe-3b70-4a34-9197-d092c8be6414",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "YOUR_N8N_INSTANCE_ID"
+  },
+  "id": "YOUR_WORKFLOW_ID",
+  "tags": []
+}
