@@ -80,9 +80,21 @@ Webhook isteği → Google Calendar'dan randevuları çek → Boş slotları hes
 
 ## 📸 Örnek Çıktı
 
-<!-- Canva'dan oluşan müsaitlik görselinin ekran görüntüsünü buraya ekleyin -->
-<!-- ![Günlük Müsaitlik](images/daily.png) -->
-<!-- ![Haftalık Müsaitlik](images/weekly.png) -->
+<div align="left">
+<img width="250" alt="Günlük Müsaitlik" src="https://github.com/user-attachments/assets/de7876a4-10c7-44d1-afd6-e330b0b1f2e1" />
+</div>
+
+---
+
+<div align="left">
+<img width="250" alt="Yarınki Müsaitlik" src="https://github.com/user-attachments/assets/8f103dd5-0919-476c-ba29-6b795ab2810b" />
+</div>
+
+---
+
+<div align="left">
+<img width="250" alt="Haftalık Müsaitlik" src="https://github.com/user-attachments/assets/3d97589f-882f-4da8-8fca-ce32365eae88" />
+</div>
 
 ---
 
